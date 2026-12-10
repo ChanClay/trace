@@ -310,38 +310,157 @@ struct TodoCardBody: View {
     }
 }
 
-/// 归档视图
+/// 归档视图（支持多选批量恢复 / 彻底删除）
 struct ArchivedView: View {
     @EnvironmentObject private var store: AppStore
     let items: [TodoItem]
+    /// 已选中的归档事项
+    @State private var selection: Set<UUID> = []
+
+    /// 当前可见（筛选后）的选中项
+    private var selectedItems: [TodoItem] {
+        items.filter { selection.contains($0.id) }
+    }
+
+    private var allSelected: Bool {
+        !items.isEmpty && selectedItems.count == items.count
+    }
 
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 8)], spacing: 8) {
-                ForEach(items) { item in
-                    ArchivedCard(item: item)
+        VStack(spacing: 0) {
+            selectionBar
+            Divider()
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 8)], spacing: 8) {
+                    ForEach(items) { item in
+                        ArchivedCard(item: item,
+                                     isSelected: selection.contains(item.id)) {
+                            toggle(item.id)
+                        }
                         .environmentObject(store)
+                    }
+                }
+                .padding(14)
+            }
+            .dropDestination(for: String.self) { ids, _ in
+                for raw in ids {
+                    guard let uuid = UUID(uuidString: raw),
+                          let index = store.todos.firstIndex(where: { $0.id == uuid }) else { continue }
+                    store.archive(store.todos[index])
+                }
+                return true
+            }
+        }
+        // 列表变化（筛选 / 恢复 / 删除）后丢弃已不可见的选中项
+        .onChange(of: items) { _, newItems in
+            selection.formIntersection(Set(newItems.map(\.id)))
+        }
+    }
+
+    /// 多选操作栏
+    private var selectionBar: some View {
+        HStack(spacing: 8) {
+            Button { toggleAll() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: allSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 11))
+                        .foregroundStyle(allSelected ? Color.accentColor : Color.secondary)
+                    Text(allSelected ? "取消全选" : "全选")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
             }
-            .padding(14)
-        }
-        .dropDestination(for: String.self) { ids, _ in
-            for raw in ids {
-                guard let uuid = UUID(uuidString: raw),
-                      let index = store.todos.firstIndex(where: { $0.id == uuid }) else { continue }
-                store.archive(store.todos[index])
+            .buttonStyle(.plain)
+            .help("全选当前列表中的归档事项")
+
+            if selection.isEmpty {
+                Text("点击卡片可多选，批量恢复或删除")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+            } else {
+                Text("已选 \(selectedItems.count) 项")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
-            return true
+
+            Spacer(minLength: 8)
+
+            if !selection.isEmpty {
+                Button { restoreSelected() } label: {
+                    Label("恢复", systemImage: "arrow.uturn.backward")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.borderless)
+                .help("把选中的归档事项恢复到看板")
+
+                Button { deleteSelected() } label: {
+                    Label("彻底删除", systemImage: "trash")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.borderless)
+                .help("彻底删除选中的归档事项（可撤销）")
+
+                Button("取消") { selection.removeAll() }
+                    .buttonStyle(.link)
+                    .font(.system(size: 11))
+                    .help("清除选择")
+            }
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+    }
+
+    private func toggle(_ id: UUID) {
+        if selection.contains(id) {
+            selection.remove(id)
+        } else {
+            selection.insert(id)
+        }
+    }
+
+    private func toggleAll() {
+        if allSelected {
+            selection.removeAll()
+        } else {
+            selection = Set(items.map(\.id))
+        }
+    }
+
+    private func restoreSelected() {
+        let targets = selectedItems
+        guard !targets.isEmpty else { return }
+        store.restore(ids: Set(targets.map(\.id)))
+        selection.removeAll()
+    }
+
+    private func deleteSelected() {
+        let targets = selectedItems
+        guard !targets.isEmpty else { return }
+        store.deleteWithUndo(targets)
+        selection.removeAll()
     }
 }
 
-/// 归档视图中的卡片（标题完整换行显示，高度自适应）
+/// 归档视图中的卡片（标题完整换行显示，高度自适应；点击切换选中）
 private struct ArchivedCard: View {
     @EnvironmentObject private var store: AppStore
     let item: TodoItem
+    let isSelected: Bool
+    let onToggle: () -> Void
+
+    @State private var isHovering = false
 
     var body: some View {
+        content
+            .contentShape(Rectangle())
+            .onTapGesture { onToggle() }
+            .onHover { isHovering = $0 }
+            .help(isSelected ? "点击取消选择" : "点击选中，可批量恢复 / 删除")
+            .animation(.easeOut(duration: 0.12), value: isSelected)
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.title)
                 .font(.system(size: 11))
@@ -363,10 +482,27 @@ private struct ArchivedCard: View {
         }
         .padding(8)
         .frame(minWidth: 170, maxWidth: 170, minHeight: 58, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.12)))
+        .background(RoundedRectangle(cornerRadius: 8)
+            .fill(isSelected ? Color.accentColor.opacity(0.12)
+                             : Color(nsColor: .controlBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 8)
+            .strokeBorder(isSelected ? Color.accentColor.opacity(0.85)
+                                     : Color.secondary.opacity(0.12),
+                          lineWidth: isSelected ? 1.5 : 1))
+        .overlay(alignment: .topTrailing) { selectionIndicator }
         .contextMenu {
+            Button(isSelected ? "取消选择" : "选择此项") { onToggle() }
+            Divider()
             Button("彻底删除", role: .destructive) { store.delete(item) }
         }
+    }
+
+    /// 右上角选中状态圆点
+    private var selectionIndicator: some View {
+        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 11))
+            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.55))
+            .padding(5)
+            .opacity(isSelected || isHovering ? 1 : 0)
     }
 }

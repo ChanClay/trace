@@ -276,6 +276,19 @@ final class AppStore: ObservableObject {
         save()
     }
 
+    /// 批量恢复归档事项
+    func restore(ids: Set<UUID>) {
+        var restored = 0
+        for index in todos.indices where ids.contains(todos[index].id) {
+            guard todos[index].archivedAt != nil else { continue }
+            todos[index].archivedAt = nil
+            restored += 1
+        }
+        guard restored > 0 else { return }
+        save()
+        showToast("已恢复 \(restored) 项")
+    }
+
     func archivedCount() -> Int {
         todos.filter { $0.isArchived }.count
     }
