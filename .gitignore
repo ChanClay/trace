@@ -1,0 +1,16 @@
+# 构建产物
+build/
+dist/
+
+# 图标中间产物
+Resources/.icon_work/
+
+# macOS
+.DS_Store
+._*
+
+# 编辑器 / 临时
+*.log
+*.swp
+.idea/
+.vscode/

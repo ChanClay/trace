@@ -1,0 +1,27 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#12312B"/>
+      <stop offset="100%" stop-color="#1C4A3E"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="64" y="64" width="896" height="896" rx="220" fill="url(#bgB)"/>
+
+  <!-- 追踪环（带缺口） -->
+  <circle cx="512" cy="512" r="250" fill="none"
+          stroke="#3DDC97" stroke-width="46"
+          stroke-linecap="round"
+          stroke-dasharray="1180 390"
+          transform="rotate(-90 512 512)"/>
+
+  <!-- 环上刻度点 -->
+  <circle cx="512" cy="262" r="16" fill="#3DDC97"/>
+  <circle cx="762" cy="512" r="16" fill="#FFFFFF"/>
+  <circle cx="512" cy="762" r="16" fill="#FFFFFF" fill-opacity="0.5"/>
+
+  <!-- 中心勾 -->
+  <path d="M 412 520 L 486 594 L 624 430"
+        fill="none" stroke="#FFFFFF" stroke-width="46"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
