@@ -17,7 +17,12 @@ cd "$ROOT"
 
 APP_NAME="Trace"
 TAG="v${MARKETING_VERSION}"
-ASSETS=("dist/${APP_NAME}-${MARKETING_VERSION}.dmg" "dist/${APP_NAME}-${MARKETING_VERSION}.zip" "dist/安装说明.txt")
+# 上传前统一整理到暂存目录：Release 附件名必须是 ASCII，
+# 中文文件名会被 GitHub 改成 default.txt
+STAGE="$HOME/tmp/trace_release_${MARKETING_VERSION}"
+ASSETS=("${STAGE}/${APP_NAME}-${MARKETING_VERSION}.dmg"
+        "${STAGE}/${APP_NAME}-${MARKETING_VERSION}.zip"
+        "${STAGE}/${APP_NAME}-${MARKETING_VERSION}-INSTALL.txt")
 
 # ---------- 1. 前置检查 ----------
 git rev-parse --git-dir >/dev/null 2>&1 || { echo "错误：当前目录不是 git 仓库"; exit 1; }
@@ -59,6 +64,13 @@ echo "==> 版本 ${MARKETING_VERSION}（build ${BUILD_NUMBER}）"
 # ---------- 2. 构建与打包 ----------
 "$ROOT/package.sh"
 
+# 整理成 ASCII 文件名的上传清单
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+cp "dist/${APP_NAME}-${MARKETING_VERSION}.dmg" "${STAGE}/"
+cp "dist/${APP_NAME}-${MARKETING_VERSION}.zip" "${STAGE}/"
+cp "dist/安装说明.txt" "${STAGE}/${APP_NAME}-${MARKETING_VERSION}-INSTALL.txt"
+
 for f in "${ASSETS[@]}"; do
   [ -f "$f" ] || { echo "错误：打包产物缺失 $f"; exit 1; }
 done
@@ -69,8 +81,8 @@ git push origin HEAD
 git push origin "${TAG}"
 
 # ---------- 4. 生成 Release 说明（截取 CHANGELOG 对应段落） ----------
-NOTES="$(mktemp)"
-trap 'rm -f "$NOTES"' EXIT
+NOTES="$HOME/tmp/trace_release_notes.md"
+: > "$NOTES"
 awk -v v="[${MARKETING_VERSION}]" '
   index($0, "## " v) == 1 { f = 1; next }
   f && /^## \[/ { exit }

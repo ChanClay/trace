@@ -1,5 +1,7 @@
 # Trace · 待办 / 周报 / 月报 Mac 应用
 
+**[下载最新安装包](https://github.com/ChanClay/trace/releases/latest)** · macOS 15+ · universal（Apple Silicon / Intel）
+
 原生 SwiftUI 应用（无需 Xcode 即可编译），图标见 `Resources/Trace.icns`，用于管理待办，并一键生成 **周报**（markdown 列表）与 **月报**（整段总结），格式与仓库中的 `week.md`、`month.md` 保持一致。
 
 ## 功能
