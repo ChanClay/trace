@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
+    @ObservedObject private var updateChecker = UpdateChecker.shared
     @State private var apiKey = ""
     @State private var isTesting = false
     @State private var testResult: String?
@@ -33,6 +34,8 @@ struct SettingsView: View {
                 .tabItem { Label("窗口", systemImage: "macwindow") }
             dataTab
                 .tabItem { Label("数据", systemImage: "externaldrive") }
+            aboutTab
+                .tabItem { Label("关于", systemImage: "info.circle") }
         }
         .frame(width: 520, height: 420)
         .onAppear {
@@ -284,5 +287,68 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
+    }
+
+    /// 关于：版本信息与更新检查
+    private var aboutTab: some View {
+        Form {
+            HStack {
+                Text("当前版本")
+                Spacer()
+                Text(updateChecker.versionText)
+                    .foregroundStyle(.secondary)
+            }
+            Toggle("启动时自动检查更新", isOn: $updateChecker.autoCheckEnabled)
+            HStack(spacing: 8) {
+                Button("检查更新") {
+                    updateChecker.check()
+                }
+                .disabled(updateChecker.isChecking)
+                if updateChecker.isChecking {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Text(updateChecker.summaryText)
+                    .font(.caption)
+                    .foregroundStyle(summaryColor)
+                    .lineLimit(2)
+            }
+            if case .available(let info) = updateChecker.state {
+                HStack(spacing: 8) {
+                    Button("下载 \(info.version)") {
+                        updateChecker.openDownload(info)
+                    }
+                    Button("更新说明") {
+                        updateChecker.openPage(info)
+                    }
+                    if !updateChecker.isSkipped(info) {
+                        Button("忽略此版本") {
+                            updateChecker.skip(info)
+                        }
+                    }
+                }
+                if !info.notes.isEmpty {
+                    ScrollView {
+                        Text(info.notes)
+                            .font(.caption)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(height: 88)
+                }
+            }
+            Text("更新来自 GitHub Releases：只请求 api.github.com 查询最新版本号，不会上传任何本地数据。下载后把 Trace.app 覆盖到「应用程序」即完成升级，数据保存在 ~/Library/Application Support/Trace，不受影响。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .formStyle(.grouped)
+    }
+
+    private var summaryColor: Color {
+        switch updateChecker.state {
+        case .failed: return .red
+        case .available: return .green
+        default: return .secondary
+        }
     }
 }

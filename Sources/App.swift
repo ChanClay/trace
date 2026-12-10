@@ -14,6 +14,24 @@ struct TraceApp: App {
                 .background(WindowConfigurator())
         }
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…") {
+                    UpdateChecker.shared.check { state in
+                        switch state {
+                        case .available(let info):
+                            store.showToast("发现新版本 \(info.version)", actionTitle: "下载") {
+                                UpdateChecker.shared.openDownload(info)
+                            }
+                        case .upToDate:
+                            store.showToast("已是最新版本")
+                        case .failed(let message):
+                            store.showToast("检查更新失败：\(message)")
+                        default:
+                            break
+                        }
+                    }
+                }
+            }
             CommandGroup(after: .newItem) {
                 Button("周报") {
                     store.activeSheet = .weekly

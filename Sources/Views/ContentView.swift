@@ -66,6 +66,7 @@ struct ContentView: View {
         .onAppear {
             syncTargetProject()
             store.archiveExpiredTodos()
+            UpdateChecker.shared.checkOnLaunch()
         }
         .onChange(of: activeSelection) { _, _ in
             projectFilter = .all
@@ -93,11 +94,14 @@ struct ContentView: View {
     /// 内容区：记事本 / 看板
     @ViewBuilder
     private var detailPane: some View {
-        if activeSelection == .notes {
-            NotesView()
-                .environmentObject(store)
-        } else {
-            todoPane
+        VStack(spacing: 0) {
+            UpdateBanner()
+            if activeSelection == .notes {
+                NotesView()
+                    .environmentObject(store)
+            } else {
+                todoPane
+            }
         }
     }
 
