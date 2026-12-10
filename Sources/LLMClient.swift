@@ -65,29 +65,83 @@ enum Keychain {
     }
 }
 
-/// 密钥存储：优先系统钥匙串，钥匙串不可用时回退到本地偏好设置
+/// 密钥存储：系统钥匙串为主，另在本机留一份 0600 备份。
+///
+/// 钥匙串条目会校验写入者的代码签名，而 ad-hoc 签名每次编译都会变，
+/// 升级后旧条目就属于「另一个应用」了。备份的作用是让升级后能自动把密钥
+/// 重新写入钥匙串（绑定到新签名的 ACL），用户不必再手动重填。
 enum SecretStore {
     private static let account = "llm-api-key"
     private static let fallbackKey = "aireport.llm-api-key"
 
+    /// 备份文件：~/Library/Application Support/Trace/credentials.json（权限 0600）
+    private static var backupURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base
+            .appendingPathComponent("Trace", isDirectory: true)
+            .appendingPathComponent("credentials.json")
+    }
+
     static func read() -> String {
         let stored = Keychain.read(account)
         if !stored.isEmpty { return stored }
+
+        // 钥匙串读不到：多半是换了签名，用本机备份恢复并重新绑定钥匙串 ACL
+        if let backup = readBackup(), !backup.isEmpty {
+            Keychain.write(account, backup)
+            return backup
+        }
+
         // 旧版本密钥迁移
         let legacy = Keychain.readLegacy(account)
         if !legacy.isEmpty {
             write(legacy)
             return legacy
         }
-        return UserDefaults.standard.string(forKey: fallbackKey) ?? ""
+
+        // 更早版本写进偏好设置的兜底值
+        let fallback = UserDefaults.standard.string(forKey: fallbackKey) ?? ""
+        if !fallback.isEmpty {
+            write(fallback)
+        }
+        return fallback
     }
 
     static func write(_ value: String) {
-        if !Keychain.write(account, value) {
-            UserDefaults.standard.set(value, forKey: fallbackKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: fallbackKey)
+        // 钥匙串可能因签名变化失败，此时备份仍会写下去，下次启动能自动恢复
+        Keychain.write(account, value)
+        writeBackup(value)
+        UserDefaults.standard.removeObject(forKey: fallbackKey)
+    }
+
+    // MARK: - 本机备份
+
+    private static func readBackup() -> String? {
+        guard let data = try? Data(contentsOf: backupURL),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let dictionary = object as? [String: Any],
+              let value = dictionary[account] as? String else { return nil }
+        return value
+    }
+
+    private static func writeBackup(_ value: String) {
+        let fileManager = FileManager.default
+        let url = backupURL
+        guard !value.isEmpty else {
+            try? fileManager.removeItem(at: url)
+            return
         }
+        try? fileManager.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        guard let data = try? JSONSerialization.data(
+            withJSONObject: [account: value],
+            options: [.prettyPrinted]
+        ) else { return }
+        try? data.write(to: url, options: [.atomic])
+        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }
 

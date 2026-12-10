@@ -125,7 +125,7 @@ struct SettingsView: View {
                     set: { store.settings.llmMonthlyLength = Int($0); store.save() }
                 ), in: 150...800, step: 50)
             }
-            Text("兼容 OpenAI 聊天补全协议（Chat Completions），例如 DeepSeek、Kimi、通义等均可直接填写；密钥保存在系统钥匙串中，不会写入配置文件。")
+            Text("兼容 OpenAI 聊天补全协议（Chat Completions），例如 DeepSeek、Kimi、通义等均可直接填写。密钥保存在系统钥匙串，另在 ~/Library/Application Support/Trace/credentials.json（仅本机、权限 600）留一份备份：应用签名变化导致钥匙串读不到时会自动恢复，不用重填；密钥不会写入 data.json，也不会上传。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

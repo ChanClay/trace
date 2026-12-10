@@ -127,8 +127,9 @@ U 盘拷贝或 AirDrop 通常不带、可能直接能开。`dist/安装说明.tx
 ### 注意
 
 - 接收方需要 **macOS 15 或更高版本**（`LSMinimumSystemVersion = 15.0`）。
-- ad-hoc 签名每次编译都会变化，会导致**钥匙串里的 API Key 读不出来**（keychain 项会校验
-  code signature）。Developer ID 签名后签名稳定，API Key 可长期复用。
+- ad-hoc 签名每次编译都会变化，钥匙串条目会校验代码签名，所以升级后旧条目可能读不出来
+  （钥匙串项会校验 code signature）。应用已用 `credentials.json` 备份自动恢复，不再要求重填；
+  Developer ID 签名后签名稳定，钥匙串条目本身也不会失效。
 - 公证要求用 zip / dmg 作为提交物，不能直接提交 `.app`；脚本已用 `ditto --sequesterRsrc` 打包。
 
 ## 数据
@@ -136,7 +137,7 @@ U 盘拷贝或 AirDrop 通常不带、可能直接能开。`dist/安装说明.tx
 - 存储位置：`~/Library/Application Support/Trace/data.json`（设置 → 数据中可导出 / 导入 JSON）。
 - 记事本的 Markdown 笔记也保存在 `data.json` 中，导出 / 导入数据时一并带上。
 - 记事本里「插入图片」的图片存放在 `~/Library/Application Support/Trace/images/`。
-- API Key 存放在系统钥匙串（Keychain），不写入明文文件。
+- API Key 存放在系统钥匙串（Keychain），并在 `~/Library/Application Support/Trace/credentials.json`（权限 0600）保留一份本机备份：ad-hoc 签名每次编译都变，钥匙串条目会校验签名，升级后读不到时用该备份自动恢复并重新写回钥匙串，不需要手动重填。该备份不写入 `data.json`、也不会被上传。
 
 ## 目录结构
 
