@@ -31,8 +31,8 @@ final class UpdateChecker: ObservableObject {
     private static let repository = "trace"
     private static let apiURL = URL(string: "https://api.github.com/repos/\(owner)/\(repository)/releases/latest")!
     private static let pageURL = URL(string: "https://github.com/\(owner)/\(repository)/releases/latest")!
-    /// 自动检查的最小间隔
-    private static let autoCheckInterval: TimeInterval = 6 * 3600
+    /// 自动检查的最小间隔（启动、切回前台、定时器都受它约束）
+    private static let autoCheckInterval: TimeInterval = 3600
 
     @Published private(set) var state: UpdateState = .idle
     /// 发现的新版本（主窗口顶部提示条使用）
@@ -78,7 +78,8 @@ final class UpdateChecker: ObservableObject {
 
     // MARK: - 检查
 
-    /// 启动时静默检查：自动检查开关打开、距上次检查超过 6 小时才请求
+    /// 静默检查：自动检查开关打开、距上次检查超过 1 小时才请求。
+    /// 启动、切回前台、后台定时器都调它，命中间隔就跳过。
     func checkOnLaunch() {
         guard autoCheckEnabled, latest == nil, !isChecking else { return }
         let last = defaults.object(forKey: Keys.lastCheck) as? Date ?? .distantPast

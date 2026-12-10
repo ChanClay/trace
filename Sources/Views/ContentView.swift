@@ -80,6 +80,7 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 store.archiveExpiredTodos()
+                UpdateChecker.shared.checkOnLaunch()
             } else {
                 // 切到后台时把记事本里还在等待落盘的输入先存下来
                 store.save()
@@ -88,6 +89,8 @@ struct ContentView: View {
         .onDisappear { store.save() }
         .onReceive(Timer.publish(every: 1800, on: .main, in: .common).autoconnect()) { _ in
             store.archiveExpiredTodos()
+            // 应用长期开着也能拿到新版本提示（自身还有 1 小时的间隔约束）
+            UpdateChecker.shared.checkOnLaunch()
         }
     }
 
