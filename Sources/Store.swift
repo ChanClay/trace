@@ -309,9 +309,13 @@ final class AppStore: ObservableObject {
         save()
     }
 
-    /// 参与报表的待办（归档项是否计入由设置决定）
+    /// 参与报表的待办（归档项是否计入由设置决定；私有项目一律不计入）
     func reportTodos() -> [TodoItem] {
-        settings.includeArchivedInReport ? todos : todos.filter { !$0.isArchived }
+        let privateIDs = privateProjectIDs()
+        return todos.filter { item in
+            if let projectID = item.projectID, privateIDs.contains(projectID) { return false }
+            return settings.includeArchivedInReport || !item.isArchived
+        }
     }
 
     func binding(for id: UUID) -> Binding<TodoItem> {
@@ -330,11 +334,20 @@ final class AppStore: ObservableObject {
     // MARK: - 项目
 
     /// 新建项目：始终追加到末尾，不改动已有项目的顺序
-    func addProject(name: String) {
+    func addProject(name: String, isPrivate: Bool = false) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let order = (projects.map(\.order).max() ?? -1) + 1
-        projects.append(Project(name: trimmed, order: order))
+        projects.append(Project(name: trimmed, order: order, isPrivate: isPrivate))
+        save()
+    }
+
+    /// 项目设置：同时更新名称与私有属性
+    func updateProject(_ id: UUID, name: String, isPrivate: Bool) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let index = projects.firstIndex(where: { $0.id == id }) else { return }
+        projects[index].name = trimmed
+        projects[index].isPrivate = isPrivate
         save()
     }
 
@@ -445,6 +458,16 @@ final class AppStore: ObservableObject {
     func project(with id: UUID?) -> Project? {
         guard let id else { return nil }
         return projects.first(where: { $0.id == id })
+    }
+
+    /// 私有项目 ID 集合（私有项目不纳入周报 / 月报统计）
+    func privateProjectIDs() -> Set<UUID> {
+        Set(projects.filter { $0.isPrivate }.map(\.id))
+    }
+
+    /// 某个项目是否为私有项目（未分类视为非私有）
+    func isPrivateProject(_ id: UUID?) -> Bool {
+        project(with: id)?.isPrivate ?? false
     }
 
     // MARK: - 记事本（Markdown 笔记）

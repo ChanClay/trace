@@ -31,6 +31,8 @@ struct Project: Identifiable, Hashable {
     var order: Int = 0
     /// 是否为默认项目：主面板快捷新建卡片时默认归属它
     var isDefault: Bool = false
+    /// 是否为私有项目：不计入周报 / 月报统计，侧栏图标用另一种颜色区分
+    var isPrivate: Bool = false
 }
 
 extension Project: Codable {
@@ -40,6 +42,7 @@ extension Project: Codable {
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
         order = try container.decodeIfPresent(Int.self, forKey: .order) ?? 0
         isDefault = try container.decodeIfPresent(Bool.self, forKey: .isDefault) ?? false
+        isPrivate = try container.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
     }
 }
 

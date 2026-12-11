@@ -203,6 +203,8 @@ struct WeeklyReportSheet: View {
         let start = DateHelper.startOfWeek(weekStart, firstWeekday: store.settings.firstWeekday)
         let end = DateHelper.endOfWeek(weekStart, firstWeekday: store.settings.firstWeekday)
         return store.todos.filter {
+            // 私有项目不计入统计
+            guard !store.isPrivateProject($0.projectID) else { return false }
             let day = ReportBuilder.reportDate(for: $0)
             return day >= start && day < end && DateHelper.isWeekend(day)
         }.count

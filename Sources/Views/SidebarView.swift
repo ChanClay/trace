@@ -2,12 +2,12 @@ import SwiftUI
 
 enum ProjectDialog: Identifiable {
     case create
-    case rename(Project)
+    case settings(Project)
 
     var id: String {
         switch self {
         case .create: return "create"
-        case .rename(let project): return project.id.uuidString
+        case .settings(let project): return project.id.uuidString
         }
     }
 }
@@ -16,19 +16,31 @@ struct SidebarView: View {
     @EnvironmentObject private var store: AppStore
     @Binding var selection: SidebarSelection?
     @State private var dialog: ProjectDialog?
-    @State private var nameText = ""
 
-    private var dialogTitle: String {
-        switch dialog {
-        case .create: return "新建项目"
-        case .rename: return "重命名项目"
-        case nil: return ""
+    /// 该项目行当前是否处于选中状态（用于图标配色，避免蓝色图标压在蓝色选中底色上看不清）
+    private func isSelected(_ project: Project) -> Bool {
+        selection == .project(project.id)
+    }
+
+    /// 项目图标：默认项目为星标，私有项目为橙色的锁，其余为文件夹
+    @ViewBuilder
+    private func projectIcon(for project: Project) -> some View {
+        if project.isPrivate {
+            Image(systemName: "lock.fill")
+                .foregroundStyle(Color.orange)
+        } else if project.isDefault {
+            Image(systemName: "star.fill")
+                .foregroundStyle(isSelected(project) ? Color.white : Color.accentColor)
+        } else {
+            Image(systemName: "folder")
         }
     }
 
-    /// 该项目行当前是否处于选中状态（用于图标配色，避免蓝色星星压在蓝色选中底色上看不清）
-    private func isSelected(_ project: Project) -> Bool {
-        selection == .project(project.id)
+    private func helpText(for project: Project) -> String {
+        var notes: [String] = []
+        if project.isDefault { notes.append("默认项目：快捷新建卡片时默认归属它") }
+        if project.isPrivate { notes.append("私有项目：不计入周报 / 月报统计") }
+        return notes.isEmpty ? project.name : notes.joined(separator: "\n")
     }
 
     var body: some View {
@@ -48,19 +60,13 @@ struct SidebarView: View {
             Section {
                 ForEach(store.orderedProjects()) { project in
                     HStack(spacing: 6) {
-                        if project.isDefault {
-                            Label {
-                                Text(project.name)
-                            } icon: {
-                                Image(systemName: "star.fill")
-                                    .foregroundStyle(isSelected(project) ? Color.white : Color.accentColor)
-                            }
-                            .layoutPriority(1)
-                            .help("默认项目：快捷新建卡片时默认归属它")
-                        } else {
-                            Label(project.name, systemImage: "folder")
-                                .layoutPriority(1)
+                        Label {
+                            Text(project.name)
+                        } icon: {
+                            projectIcon(for: project)
                         }
+                        .layoutPriority(1)
+                        .help(helpText(for: project))
                         Spacer(minLength: 4)
                         Text("\(store.count(for: project.id))")
                             .font(.caption)
@@ -69,9 +75,8 @@ struct SidebarView: View {
                     .tag(SidebarSelection.project(project.id))
                     .contentShape(Rectangle())
                     .contextMenu {
-                        Button("重命名") {
-                            nameText = project.name
-                            dialog = .rename(project)
+                        Button("设置...") {
+                            dialog = .settings(project)
                         }
                         Button(project.isDefault ? "取消默认项目" : "设为默认项目") {
                             store.setDefaultProject(project.isDefault ? nil : project.id)
@@ -99,7 +104,6 @@ struct SidebarView: View {
                     Text("项目")
                     Spacer()
                     Button {
-                        nameText = ""
                         dialog = .create
                     } label: {
                         Image(systemName: "plus")
@@ -122,23 +126,97 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        .alert(dialogTitle, isPresented: Binding(
-            get: { dialog != nil },
-            set: { if !$0 { dialog = nil } }
-        )) {
-            TextField("项目名称", text: $nameText)
-            Button("保存") {
-                switch dialog {
-                case .create:
-                    store.addProject(name: nameText)
-                case .rename(let project):
-                    store.renameProject(project.id, to: nameText)
-                case nil:
-                    break
-                }
-                dialog = nil
+        .sheet(item: $dialog) { current in
+            switch current {
+            case .create:
+                ProjectSettingsSheet(project: nil)
+                    .environmentObject(store)
+            case .settings(let project):
+                ProjectSettingsSheet(project: project)
+                    .environmentObject(store)
             }
-            Button("取消", role: .cancel) { dialog = nil }
         }
+    }
+}
+
+/// 新建项目 / 项目设置：可改名称与私有属性
+struct ProjectSettingsSheet: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    /// nil 表示新建
+    let project: Project?
+
+    @State private var name: String
+    @State private var isPrivate: Bool
+    @FocusState private var isNameFocused: Bool
+
+    init(project: Project?) {
+        self.project = project
+        _name = State(initialValue: project?.name ?? "")
+        _isPrivate = State(initialValue: project?.isPrivate ?? false)
+    }
+
+    private var isEditing: Bool { project != nil }
+
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(isEditing ? "项目设置" : "新建项目")
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 18)
+                .padding(.top, 16)
+                .padding(.bottom, 12)
+            Divider()
+            VStack(alignment: .leading, spacing: 14) {
+                TextField("项目名称", text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($isNameFocused)
+                    .onSubmit(save)
+                Toggle(isOn: $isPrivate) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("私有项目")
+                        Text("不计入周报 / 月报统计，侧栏图标显示为橙色锁")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
+            Divider()
+            HStack {
+                Spacer()
+                Button("取消") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("保存", action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canSave)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+        }
+        .frame(width: 380)
+        .onAppear {
+            // 让输入框先渲染出来再聚焦
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                isNameFocused = true
+            }
+        }
+    }
+
+    private func save() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let project {
+            store.updateProject(project.id, name: trimmed, isPrivate: isPrivate)
+        } else {
+            store.addProject(name: trimmed, isPrivate: isPrivate)
+        }
+        dismiss()
     }
 }
