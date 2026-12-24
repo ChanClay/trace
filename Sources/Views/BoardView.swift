@@ -316,6 +316,18 @@ struct ArchivedView: View {
     let items: [TodoItem]
     /// 已选中的归档事项
     @State private var selection: Set<UUID> = []
+    /// 被折叠的年份
+    @State private var collapsedYears: Set<Int> = []
+
+    /// 按归档年份分组（新到旧）
+    private var groups: [(year: Int, items: [TodoItem])] {
+        let grouped = Dictionary(grouping: items) { item in
+            DateHelper.calendar.component(.year, from: item.archivedAt ?? item.date)
+        }
+        return grouped.keys.sorted(by: >).map { year in
+            (year, grouped[year] ?? [])
+        }
+    }
 
     /// 当前可见（筛选后）的选中项
     private var selectedItems: [TodoItem] {
@@ -331,16 +343,25 @@ struct ArchivedView: View {
             selectionBar
             Divider()
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 8)], spacing: 8) {
-                    ForEach(items) { item in
-                        ArchivedCard(item: item,
-                                     isSelected: selection.contains(item.id)) {
-                            toggle(item.id)
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(groups, id: \.year) { group in
+                        yearHeader(group.year, count: group.items.count, items: group.items)
+                        if !collapsedYears.contains(group.year) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 8)], spacing: 8) {
+                                ForEach(group.items) { item in
+                                    ArchivedCard(item: item,
+                                                 isSelected: selection.contains(item.id)) {
+                                        toggle(item.id)
+                                    }
+                                    .environmentObject(store)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.bottom, 12)
                         }
-                        .environmentObject(store)
                     }
                 }
-                .padding(14)
+                .padding(.top, 4)
             }
             .dropDestination(for: String.self) { ids, _ in
                 for raw in ids {
@@ -355,6 +376,82 @@ struct ArchivedView: View {
         .onChange(of: items) { _, newItems in
             selection.formIntersection(Set(newItems.map(\.id)))
         }
+    }
+
+    /// 年份分组标题：标题区域可点击折叠 / 展开，年份后提供导出
+    private func yearHeader(_ year: Int, count: Int, items: [TodoItem]) -> some View {
+        let collapsed = collapsedYears.contains(year)
+        return HStack(spacing: 5) {
+            HStack(spacing: 5) {
+                Text("\(year) 年")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text("\(count)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .padding(.leading, 2)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                withAnimation(.easeOut(duration: 0.15)) {
+                    if collapsed {
+                        collapsedYears.remove(year)
+                    } else {
+                        collapsedYears.insert(year)
+                    }
+                }
+            }
+            .help(collapsed ? "展开 \(year) 年" : "折叠 \(year) 年")
+
+            Button {
+                exportYear(year, items: items)
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("导出 \(year) 年归档事项")
+
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+    }
+
+    /// 导出某一年的归档事项为 Markdown 文件
+    private func exportYear(_ year: Int, items: [TodoItem]) {
+        let text = archivedMarkdown(year: year, items: items)
+        if FileHelper.save(text: text, suggestedName: "Trace-归档-\(year).md") != nil {
+            store.showToast("已导出 \(year) 年归档事项")
+        } else {
+            store.showToast("导出已取消")
+        }
+    }
+
+    private func archivedMarkdown(year: Int, items: [TodoItem]) -> String {
+        var lines = ["# \(year) 年归档事项", ""]
+        for item in items {
+            lines.append("- \(item.title)")
+            lines.append("  - 项目：\(store.projectName(for: item.projectID))")
+            lines.append("  - 状态：\(item.status.label)")
+            lines.append("  - 日期：\(DateHelper.ymd(item.date))")
+            if let completedAt = item.completedAt {
+                lines.append("  - 完成：\(DateHelper.ymd(completedAt))")
+            }
+            if let archivedAt = item.archivedAt {
+                lines.append("  - 归档：\(DateHelper.ymd(archivedAt))")
+            }
+            let note = item.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !note.isEmpty {
+                lines.append("  - 备注：\(note.replacingOccurrences(of: "\n", with: " "))")
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
     }
 
     /// 多选操作栏
