@@ -411,7 +411,7 @@ final class AppStore: ObservableObject {
     }
 
     func count(for projectID: UUID?) -> Int {
-        todos.filter { $0.projectID == projectID }.count
+        todos.filter { $0.projectID == projectID && !$0.isArchived }.count
     }
 
     // MARK: - 拖拽状态
