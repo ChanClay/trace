@@ -183,6 +183,7 @@ struct TodoDetailSheet: View {
             }
             Button("取消", role: .cancel) {}
         }
+        .allowsDialogTermination()
     }
 
     private func save() {

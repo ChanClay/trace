@@ -51,15 +51,16 @@ struct ContentView: View {
         .sheet(item: $store.activeSheet) { sheet in
             switch sheet {
             case .weekly:
-                WeeklyReportSheet().environmentObject(store)
+                WeeklyReportSheet().environmentObject(store).allowsAppTermination()
             case .monthly:
-                MonthlyReportSheet().environmentObject(store)
+                MonthlyReportSheet().environmentObject(store).allowsAppTermination()
             }
         }
         .sheet(item: $detailTarget) { target in
             if let item = store.todos.first(where: { $0.id == target.id }) {
                 TodoDetailSheet(item: item)
                     .environmentObject(store)
+                    .allowsAppTermination()
             }
         }
         .overlay(alignment: .bottom) { toastView }

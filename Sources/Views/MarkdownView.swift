@@ -777,6 +777,7 @@ private struct MarkdownImageView: View {
         .task(id: cacheKey) { await load() }
         .sheet(isPresented: $showFullSize) {
             fullSizePreview
+                .allowsAppTermination()
         }
     }
 

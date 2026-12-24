@@ -49,6 +49,12 @@ final class AppStore: ObservableObject {
         dataDirectory = dir
         fileURL = dir.appendingPathComponent("data.json")
         load()
+        // 关机 / 注销 / 退出时把还没落盘的输入（如记事本延迟保存）立刻写入
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.save() }
+        }
     }
 
     // MARK: - 持久化

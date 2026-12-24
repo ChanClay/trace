@@ -131,9 +131,11 @@ struct SidebarView: View {
             case .create:
                 ProjectSettingsSheet(project: nil)
                     .environmentObject(store)
+                    .allowsAppTermination()
             case .settings(let project):
                 ProjectSettingsSheet(project: project)
                     .environmentObject(store)
+                    .allowsAppTermination()
             }
         }
     }
